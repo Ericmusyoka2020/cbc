@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -18,6 +19,7 @@
         <button id="adminLoginButton" class="primary-btn" type="submit">Open administrator portal</button>
       </form>
       <p id="loginStatus" class="form-status"></p>
+      <a href="/api/health" target="_blank" rel="noopener" style="color:#1f7a4b;font-weight:700">Backend status</a>
     </section>
   </main>
   <div id="app" class="app-shell hidden">
@@ -36,7 +38,7 @@
     </main>
   </div>
   <script>
-    const API_BASE = window.MARKBOOK_API_BASE || 'http://localhost:3000';
+    const API_BASE = window.MARKBOOK_API_BASE || window.location.origin;
     window.MARKBOOK_API_BASE = window.MARKBOOK_API_BASE || API_BASE;
     let token = localStorage.getItem('markbook_admin_token');
     async function api(path, options = {}) {
