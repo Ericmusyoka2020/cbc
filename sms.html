@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Send SMS</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    h1 {
+      font-size: 1.35rem;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 0.875rem;
+      color: #94a3b8;
+      margin-bottom: 20px;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #e2e8f0;
+    }
+
+    .phone-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .phone-row input {
+      flex: 1;
+    }
+
+    .btn-import {
+      width: auto;
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 0 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-import:hover:not(:disabled) {
+      background: #475569;
+      border-color: #64748b;
+    }
+
+    input,
+    textarea {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 11px 12px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input:focus,
+    textarea:focus {
+      border-color: #38bdf8;
+    }
+
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-top: 5px;
+    }
+
+    .hint {
+      font-size: 0.75rem;
+      color: #94a3b8;
+      margin-top: 5px;
+      display: none;
+    }
+
+    button[type="submit"] {
+      width: 100%;
+      background: #0284c7;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    button[type="submit"]:hover:not(:disabled) {
+      background: #0369a1;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 16px;
+      padding: 11px 12px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      display: none;
+      line-height: 1.4;
+    }
+
+    .status.success {
+      display: block;
+      background: rgba(22, 163, 74, 0.18);
+      border: 1px solid #22c55e;
+      color: #bbf7d0;
+    }
+
+    .status.error {
+      display: block;
+      background: rgba(220, 38, 38, 0.18);
+      border: 1px solid #ef4444;
+      color: #fecaca;
+    }
+  </style>
+</head>
+<body>
+  <main class="card" data-api-url="/api/send-sms">
+    <h1>Send SMS Message</h1>
+    <p class="subtitle">Sender ID: <strong>PROCALL</strong></p>
+
+    <form id="smsForm">
+      <div class="field">
+        <label for="phone">Mobile Number</label>
+        <div class="phone-row">
+          <input
+            type="tel"
+            id="phone"
+            name="phone"
+            placeholder="0712345678 or 254712345678"
+            required
+          />
+          <button
+            type="button"
+            id="importContactBtn"
+            class="btn-import"
+            title="Import from phone contacts"
+          >
+            Contacts
+          </button>
+        </div>
+        <p id="contactHint" class="hint"></p>
+      </div>
+
+      <div class="field">
+        <label for="message">Message</label>
+        <textarea
+          id="message"
+          name="message"
+          placeholder="Type your SMS message here..."
+          maxlength="480"
+          required
+        ></textarea>
+        <div class="meta-row">
+          <span>Plain SMS</span>
+          <span id="charCount">0 / 480</span>
+        </div>
+      </div>
+
+      <button type="submit" id="sendBtn">Send SMS</button>
+    </form>
+
+    <div id="statusBox" class="status" role="alert"></div>
+  </main>
+
+  <script>
+    (function initSmsWidget() {
+      const card = document.querySelector("[data-api-url]");
+      const API_URL = window.MARKBOOK_API_BASE
+        ? `${window.MARKBOOK_API_BASE}/api/send-sms`
+        : (card?.dataset.apiUrl || "http://localhost:3000/api/send-sms");
+      const form = document.getElementById("smsForm");
+      const phoneInput = document.getElementById("phone");
+      const importContactBtn = document.getElementById("importContactBtn");
+      const contactHint = document.getElementById("contactHint");
+      const messageInput = document.getElementById("message");
+      const charCount = document.getElementById("charCount");
+      const sendBtn = document.getElementById("sendBtn");
+      const statusBox = document.getElementById("statusBox");
+
+      function showStatus(type, text) {
+        statusBox.className = `status ${type}`;
+        statusBox.textContent = text;
+      }
+
+      // Normalize picked phone number (removes spaces, dashes, parentheses)
+      function cleanPhoneNumber(raw) {
+        return raw.replace(/[\s\-()]/g, "");
+      }
+
+      // Check Contact Picker API support (works on HTTPS in Chrome Android, etc.)
+      const isContactsSupported =
+        "contacts" in navigator && "ContactsManager" in window;
+
+      importContactBtn.addEventListener("click", async () => {
+        if (!isContactsSupported) {
+          contactHint.style.display = "block";
+          contactHint.textContent =
+            "Importing contacts requires HTTPS on a supported mobile browser (like Chrome on Android). Please type the number manually.";
+          phoneInput.focus();
+          return;
+        }
+
+        try {
+          const contacts = await navigator.contacts.select(["tel", "name"], {
+            multiple: false
+          });
+
+          if (!contacts || contacts.length === 0) {
+            return; // User cancelled picker
+          }
+
+          const picked = contacts[0];
+          const tel = picked.tel?.[0];
+
+          if (!tel) {
+            showStatus("error", "The selected contact has no phone number saved.");
+            return;
+          }
+
+          phoneInput.value = cleanPhoneNumber(tel);
+          contactHint.style.display = "block";
+          contactHint.textContent = picked.name?.[0]
+            ? `Imported: ${picked.name[0]}`
+            : "Number imported from contacts.";
+          statusBox.className = "status";
+        } catch (err) {
+          if (err.name !== "AbortError") {
+            showStatus("error", "Could not access phone contacts.");
+          }
+        }
+      });
+
+      messageInput.addEventListener("input", () => {
+        charCount.textContent = `${messageInput.value.length} / 480`;
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const phone_number = cleanPhoneNumber(phoneInput.value.trim());
+        const message = messageInput.value.trim();
+
+        if (!phone_number || !message) {
+          showStatus("error", "Please enter both a mobile number and a message.");
+          return;
+        }
+
+        sendBtn.disabled = true;
+        sendBtn.textContent = "Sending...";
+        statusBox.className = "status";
+
+        try {
+          const res = await fetch(API_URL, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+              "Authorization": `Bearer ${localStorage.getItem("markbook_token") || ""}`
+            },
+            body: JSON.stringify({ phone_number, message })
+          });
+
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || "Failed to send SMS");
+          }
+
+          showStatus("success", "Message sent successfully!");
+          form.reset();
+          charCount.textContent = "0 / 480";
+          contactHint.style.display = "none";
+        } catch (err) {
+          showStatus("error", err.message || "Network error while sending SMS.");
+        } finally {
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Send SMS";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

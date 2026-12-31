@@ -1,0 +1,212 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M-Pesa Payment</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #17211b;
+      background: #f3f7f4;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    main {
+      width: min(100%, 420px);
+      padding: 28px;
+      border: 1px solid #dce8df;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 12px 36px #19352312;
+    }
+
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    p { color: #53645a; line-height: 1.5; }
+
+    label {
+      display: block;
+      margin: 18px 0 7px;
+      font-weight: 650;
+    }
+
+    input {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 12px;
+      border: 1px solid #bdcbc1;
+      border-radius: 8px;
+      font: inherit;
+    }
+
+    button {
+      width: 100%;
+      min-height: 48px;
+      margin-top: 22px;
+      border: 0;
+      border-radius: 8px;
+      color: #fff;
+      background: #16834b;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:disabled { opacity: .65; cursor: wait; }
+    #status { min-height: 1.5em; margin: 18px 0 0; font-weight: 600; }
+    #reference { overflow-wrap: anywhere; font-size: .9rem; }
+    #receipt { overflow-wrap: anywhere; font-weight: 700; }
+    .note { margin-bottom: 0; font-size: .84rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Pay with M-Pesa</h1>
+    <p>Enter the amount and Kenyan mobile number. An M-Pesa prompt will be sent to your phone.</p>
+
+    <form id="paymentForm">
+      <label for="amount">Amount (KES)</label>
+      <input id="amount" name="amount" type="number" min="1" step="1" required inputmode="numeric">
+
+      <label for="phone">M-Pesa phone number</label>
+      <input id="phone" name="phone_number" type="tel" autocomplete="tel" placeholder="07XXXXXXXX" required>
+
+      <button id="submitButton" type="submit">Send payment prompt</button>
+    </form>
+
+    <p id="status" role="status" aria-live="polite"></p>
+    <p id="reference"></p>
+    <p id="receipt" aria-live="polite"></p>
+    <p class="note">Payment confirmation uses the latest callback received by the payment server.</p>
+  </main>
+
+  <script>
+    const PAYMENT_SERVER = window.MARKBOOK_API_BASE || 'http://localhost:3000';
+    const form = document.getElementById('paymentForm');
+    const button = document.getElementById('submitButton');
+    const statusText = document.getElementById('status');
+    const referenceText = document.getElementById('reference');
+    const receiptText = document.getElementById('receipt');
+    let statusTimer;
+
+    function showStatus(message) {
+      statusText.textContent = message;
+    }
+
+    function getMpesaReceipt(callback) {
+      const items = callback.CallbackMetadata?.Item
+        || callback.callback_metadata?.item
+        || callback.callback_metadata?.Item
+        || [];
+      const receiptItem = Array.isArray(items)
+        ? items.find((item) => [
+          'mpesareceiptnumber',
+          'mpesareceipt',
+          'mpesa_receipt',
+          'receipt',
+          'receipt_number'
+        ].includes(String(item.Name || item.name || '').toLowerCase()))
+        : null;
+      const receipt = receiptItem?.Value
+        ?? receiptItem?.value
+        ?? callback.MpesaReceiptNumber
+        ?? callback.MpesaReceipt
+        ?? callback.mpesa_receipt
+        ?? callback.mpesa_token
+        ?? callback.receipt_number;
+      return receipt === undefined || receipt === null ? '' : String(receipt);
+    }
+
+    async function checkPaymentStatus() {
+      try {
+        const response = await fetch(`${PAYMENT_SERVER}/api/status`, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('markbook_token') || ''}` }
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Could not check payment status.');
+        if (data.status !== true || !data.response) return false;
+
+        const callback = data.response;
+        const code = Number(callback.ResultCode ?? callback.result_code ?? callback.resultCode);
+        if (!Number.isInteger(code)) return false;
+        const receipt = getMpesaReceipt(callback);
+        if (receipt) receiptText.textContent = `M-Pesa receipt/token: ${receipt}`;
+
+        if (code === 0) {
+          showStatus('Payment successful.');
+        } else {
+          const description = callback.ResultDesc || callback.result_desc || callback.message;
+          showStatus(description ? `Payment not completed: ${description}` : `Payment not completed (code ${code}).`);
+        }
+
+        clearInterval(statusTimer);
+        button.disabled = false;
+        button.textContent = 'Send another prompt';
+        return true;
+      } catch {
+        showStatus('Could not check payment status. The prompt may still be pending; try again shortly.');
+        return false;
+      }
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      clearInterval(statusTimer);
+      referenceText.textContent = '';
+      receiptText.textContent = '';
+      button.disabled = true;
+      button.textContent = 'Sending…';
+      showStatus('Connecting to payment server…');
+
+      const amount = Number(form.elements.amount.value);
+      const phone_number = form.elements.phone_number.value.trim();
+      if (!Number.isFinite(amount) || amount <= 0) {
+        showStatus('Enter an amount greater than zero.');
+        button.disabled = false;
+        button.textContent = 'Send payment prompt';
+        return;
+      }
+
+      try {
+        const response = await fetch(`${PAYMENT_SERVER}/api/stk-push`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${localStorage.getItem('markbook_token') || ''}`
+          },
+          body: JSON.stringify({ amount, phone_number })
+        });
+        const data = await response.json();
+        if (!response.ok || data.success !== true) {
+          throw new Error(data.message || data.error || 'Could not send payment prompt.');
+        }
+
+        const reference = data.transaction_id || data.external_reference;
+        if (reference) referenceText.textContent = `Transaction reference: ${reference}`;
+        showStatus('Prompt sent. Check your phone and enter your M-Pesa PIN.');
+        button.textContent = 'Waiting for payment…';
+
+        await checkPaymentStatus();
+        if (button.disabled) {
+          statusTimer = setInterval(checkPaymentStatus, 3000);
+        }
+      } catch (error) {
+        showStatus(error.message || 'Could not connect to the payment server.');
+        button.disabled = false;
+        button.textContent = 'Send payment prompt';
+      }
+    });
+  </script>
+</body>
+</html>
