@@ -17,7 +17,7 @@ const db = createClient({
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const JWT_SECRET = process.env.JWT_SECRET;
-const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:3000").split(",").map((value) => value.trim()).filter(Boolean);
+const allowedOrigins = (process.env.CORS_ORIGINS || "https://cbc-qcnz.onrender.com").split(",").map((value) => value.trim()).filter(Boolean);
 
 app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({ origin(origin, callback) { if (!origin || origin === "null" || allowedOrigins.includes(origin)) callback(null, true); else callback(new Error("Origin not allowed")); } }));
