@@ -1,5 +1,4 @@
 require("dotenv").config();
-const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
 const cors = require("cors");
@@ -23,15 +22,7 @@ app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { poli
 app.use(cors({ origin(origin, callback) { if (!origin || origin === "null" || allowedOrigins.includes(origin)) callback(null, true); else callback(new Error("Origin not allowed")); } }));
 app.use(express.json({ limit: "1mb" }));
 app.use("/api", rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false }));
-app.get("/pay.html", (_req, res) => res.sendFile(path.join(__dirname, "pay.html")));
-app.get("/sms.html", (_req, res) => res.sendFile(path.join(__dirname, "sms.html")));
-app.use(express.static(path.join(__dirname, "public"), {
-  maxAge: "7d",
-  etag: true,
-  setHeaders(res, filePath) {
-    if (filePath.endsWith(".html")) res.setHeader("Cache-Control", "no-cache");
-  }
-}));
+app.get("/", (_req, res) => res.json({ service: "MARK BOOK API", health: "/api/health" }));
 
 async function query(sql, args = []) { return db.execute({ sql, args }); }
 
@@ -1289,6 +1280,8 @@ async function purgeExpiredRecycle() {
   await query("DELETE FROM recycle_bin WHERE purge_at <= ?", [now]);
 }
 if (process.env.VERCEL !== "1") setInterval(purgeExpiredRecycle, 24 * 60 * 60 * 1000);
+
+app.use((_req, res) => res.status(404).json({ message: "API endpoint not found." }));
 
 app.use((error, _req, res, _next) => {
   const raw = String(error?.message || "");
